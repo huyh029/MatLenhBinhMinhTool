@@ -86,8 +86,8 @@ button:disabled { cursor: default; opacity: .42; }
 #battle small { display: block; text-wrap: balance; font-size: 13.5px; font-weight: 400; color: #c3cad5; }
 #start { background: var(--go); border-color: #3a7a56; }
 #start small { color: #cfe3d7; }
-#winRed { background: #5a2a2b; border-color: #8d4243; }
-#winBlue { background: #22406b; border-color: #37639f; }
+#winRed, #nukeRed { background: #5a2a2b; border-color: #8d4243; }
+#winBlue, #nukeBlue { background: #22406b; border-color: #37639f; }
 #winRed.sure, #winBlue.sure { background: #f2f4f7; border-color: #f2f4f7; color: #14181e; }
 
 #steps3 { margin-top: 12px; padding: 14px 14px 14px 34px; color: var(--dim); }
@@ -157,6 +157,8 @@ footer button { min-height: 40px; font-size: 14px; }
   <div id="battle">
     <button id="full" type="button">Đủ quân cho cả hai phe<small id="fullMore"></small></button>
     <button id="start" type="button">Bắt đầu trận<small id="startMore"></small></button>
+    <button id="nukeRed" type="button">Tặng quà hạt nhân, phe Đỏ</button>
+    <button id="nukeBlue" type="button">Tặng quà hạt nhân, phe Xanh</button>
     <button id="winRed" type="button">Ép phe Đỏ thắng</button>
     <button id="winBlue" type="button">Ép phe Xanh thắng</button>
   </div>
@@ -551,6 +553,7 @@ function enable() {
   for (const b of $('panel').querySelectorAll('.unit, #full')) b.disabled = !live;
   $('start').disabled = !live || !offer || offer.batdau !== true;
   for (const id of ['winRed', 'winBlue']) $(id).disabled = !live || !offer || offer.thang !== true;
+  for (const id of ['nukeRed', 'nukeBlue']) $(id).disabled = !live || !offer || offer.hatnhan !== true;   // an older tool does not know it
 }
 
 // Kept for the next visit, where the browser allows it.
@@ -614,6 +617,8 @@ $('other').addEventListener('keydown', e => { if (e.key === 'Enter') $('other').
 $('usual').onclick = () => { broker = MAY_CHU; brokerWrong = false; begin(); };
 $('full').onclick = () => give('Đủ quân cho cả hai phe', { viec: 'duquan' });
 $('start').onclick = () => give('Bắt đầu trận', { viec: 'batdau' });
+$('nukeRed').onclick = () => give('Tặng quà hạt nhân, phe Đỏ', { viec: 'hatnhan', phe: 'do' });
+$('nukeBlue').onclick = () => give('Tặng quà hạt nhân, phe Xanh', { viec: 'hatnhan', phe: 'xanh' });
 // It ends the match for everybody who watches: only the second press within three seconds counts.
 for (const [id, side, words] of [['winRed', 'do', 'Ép phe Đỏ thắng'], ['winBlue', 'xanh', 'Ép phe Xanh thắng']]) {
   const b = $(id);
