@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111419">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<!-- Nothing is loaded from anywhere, and the only thing the page may talk to is an encrypted WebSocket. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src wss:; base-uri 'none'; form-action 'none'">
+<title>Gọi lính</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1f26'/%3E%3Cpath d='M7 14l9-6 9 6M7 23l9-6 9 6' fill='none' stroke='%23eef1f5' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root {
+  --back: #111419; --card: #1b1f26; --field: #272d37; --hover: #333a46; --line: #3a424f; --edge: #2a303a;
+  --ink: #eef1f5; --dim: #a3acba; --red: #e25446; --blue: #4a90e2; --green: #52be7a; --amber: #e8b24c; --go: #265c3e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--back); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 900px; padding: 14px 12px 96px;
+  color: var(--ink); font: 16px/1.4 "Segoe UI", Roboto, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+h1 { margin: 2px 2px 12px; font-size: 23px; font-weight: 600; line-height: 1.2; }
+h2 { margin: 0; font-size: 15px; font-weight: 400; color: var(--dim); }
+p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button {
+  border: 0; border-radius: 7px; background: var(--field); cursor: pointer; min-height: 44px; padding: 6px 14px; font-weight: 600;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) { button:hover:not(:disabled) { filter: brightness(1.18); } }
+button:active:not(:disabled) { filter: brightness(.8); }
+button:disabled { cursor: default; opacity: .42; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.card { background: var(--card); border: 1px solid var(--edge); border-radius: 10px; }
+
+/* the code and what it leads to */
+#link { display: grid; grid-template-columns: 252px 1fr; gap: 0 22px; padding: 14px; align-items: end; }
+#link label { color: var(--dim); font-size: 14px; }
+#code {
+  display: block; width: 100%; height: 60px; margin-top: 4px; padding: 0 0 0 .28em; border: 1px solid var(--line); border-radius: 7px; background: var(--field);
+  font-size: 34px; font-weight: 600; letter-spacing: .22em; text-align: center;
+}
+#code::placeholder { color: #8d97a6; font-size: 24px; font-weight: 400; letter-spacing: 0; }
+#state { min-height: 60px; display: flex; flex-direction: column; justify-content: center; }
+#stateText { font-size: 18px; font-weight: 600; display: flex; align-items: baseline; gap: 9px; }
+#stateText::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: currentColor; transform: translateY(-1px); }
+#stateMore { color: var(--dim); font-size: 14.5px; }
+.good { color: var(--green); } .bad { color: #f08a7f; } .unsure { color: var(--amber); } .calm { color: var(--dim); }
+
+/* how many */
+#amount {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -12px; padding: 12px;
+  background: var(--back);
+}
+#amount h2 { margin-right: 4px; }
+#steps { display: flex; gap: 6px; }
+#steps button { min-width: 58px; padding: 6px 8px; }
+#steps button[aria-pressed="true"] { background: var(--ink); color: #14181e; }
+#other { width: 104px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); }
+#other::placeholder { color: var(--dim); }
+#other.used { border-color: var(--ink); }
+
+/* both sides, one kind of unit in each row */
+#units { display: grid; grid-template-columns: 1fr 186px 1fr; gap: 6px 10px; padding: 12px; align-items: center; }
+.side { font-weight: 600; padding: 0 2px 2px; }
+.side small { font-size: 14px; font-weight: 400; color: var(--dim); margin-left: 5px; }
+.side.red { grid-column: 1; color: #ea8074; } .side.blue { grid-column: 3; color: #7cafea; }
+.what { grid-column: 2; text-align: center; color: var(--dim); font-size: 14px; }
+.unit {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px 12px 6px 18px; text-align: left;
+  line-height: 1.2;
+}
+.unit::before { content: ""; position: absolute; left: 7px; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--side); }
+.unit span { min-width: 0; overflow-wrap: break-word; }
+.unit b { flex: none; font-size: 17px; font-weight: 600; color: var(--count); }
+.unit.red { grid-column: 1; --side: var(--red); --count: #f0a79f; background: #3b2729; }
+.unit.blue { grid-column: 3; --side: var(--blue); --count: #a5c9f2; background: #223144; }
+
+#battle { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+#battle button { min-height: 58px; padding: 8px 14px; text-align: left; border: 1px solid var(--line); }
+#battle small { display: block; text-wrap: balance; font-size: 13.5px; font-weight: 400; color: #c3cad5; }
+#start { background: var(--go); border-color: #3a7a56; }
+#start small { color: #cfe3d7; }
+
+#steps3 { margin-top: 12px; padding: 14px 14px 14px 34px; color: var(--dim); }
+#steps3 li { padding: 3px 0 3px 4px; }
+#steps3 b { color: var(--ink); font-weight: 600; }
+
+#history { margin-top: 20px; }
+#log { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14.5px; }
+#log li { display: grid; grid-template-columns: 70px minmax(0, 270px) 1fr; gap: 2px 8px; padding: 7px 2px; border-top: 1px solid var(--edge); }
+#log time { color: var(--dim); }
+footer { margin-top: 22px; color: var(--dim); font-size: 13.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+footer button { min-height: 40px; font-size: 14px; }
+
+/* the last command's result, always in sight */
+#last {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; border-top: 1px solid var(--line); background: var(--card);
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); min-height: 62px;
+}
+#last div { max-width: 872px; margin: 0 auto; }
+#lastWhat { font-size: 14px; color: var(--dim); }
+#lastResult { font-weight: 600; }
+
+@media (max-width: 640px) {
+  #link { grid-template-columns: 1fr; gap: 10px; }
+  #state { min-height: 0; }
+  #amount h2 { width: 100%; font-size: 14px; }
+  #amount { gap: 6px; padding: 8px 12px; }
+  #steps { flex: 1; } #steps button { flex: 1; min-width: 0; }
+  #other { width: 88px; }
+  #units { grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 10px; align-items: stretch; }
+  .side.blue, .unit.blue { grid-column: 2; }
+  .what { grid-column: 1 / 3; text-align: left; font-size: 13.5px; padding: 6px 2px 0; }
+  .unit { min-height: 50px; padding: 6px 9px 6px 17px; gap: 6px; font-size: 15px; }
+  .unit b { font-size: 16px; }
+  #battle { grid-template-columns: 1fr; gap: 8px; }
+  #log li { grid-template-columns: 64px 1fr; }
+  #log li span:last-child { grid-column: 2; }
+}
+</style>
+</head>
+<body>
+<h1>Gọi lính</h1>
+
+<section id="link" class="card" aria-label="Mã của tool">
+  <div>
+    <label for="code">Mã của tool</label>
+    <input id="code" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="6 số">
+  </div>
+  <div id="state" role="status">
+    <p id="stateText" class="calm">Chưa có mã</p>
+    <p id="stateMore"></p>
+  </div>
+</section>
+
+<ol id="steps3" class="card">
+  <li>Mở <b>GoiLinh.exe</b> trên máy chạy game.</li>
+  <li>Gõ mã 6 số trong cửa sổ đó vào ô ở trên.</li>
+</ol>
+
+<main id="panel" hidden>
+  <div id="amount">
+    <h2>Mỗi lần bấm gọi</h2>
+    <div id="steps" role="group" aria-label="Số lượng"></div>
+    <input id="other" type="text" inputmode="numeric" autocomplete="off" placeholder="Số khác" aria-label="Số lượng khác">
+  </div>
+  <div id="units" class="card"></div>
+  <div id="battle">
+    <button id="full" type="button">Đủ quân cho cả hai phe<small id="fullMore"></small></button>
+    <button id="start" type="button">Bắt đầu trận<small id="startMore"></small></button>
+  </div>
+</main>
+
+<section id="history" hidden>
+  <h2>Lệnh đã gửi</h2>
+  <ul id="log"></ul>
+</section>
+
+<footer>
+  <span id="broker"></span>
+  <button id="usual" type="button" hidden>Dùng máy chủ mặc định</button>
+</footer>
+
+<div id="last" hidden><div role="status">
+  <p id="lastWhat"></p>
+  <p id="lastResult"></p>
+</div></div>
+
+<noscript><p>Trang này cần bật JavaScript.</p></noscript>
+
+<script>
+(function () {
+'use strict';
+
+// The broker that the tool uses by itself (Settings.DefaultWebSocket in GoiLinh.cs). A tool with another one says so in its link:
+// #123456&may=wss://host:port/path
+const MAY_CHU = 'wss://broker.hivemq.com:8884/mqtt';
+
+const MOST_BYTES = 65536;            // longer packets are none of ours
+const $ = id => document.getElementById(id);
+const utf8 = new TextEncoder(), text = new TextDecoder();
+
+function random(length) {
+  const letters = 'abcdefghijklmnopqrstuvwxyz012345';   // 32: every byte gives each letter the same chance
+  return Array.from(crypto.getRandomValues(new Uint8Array(length)), b => letters[b & 31]).join('');
+}
+
+// ---------------------------------------------------------------- MQTT 3.1.1 over a WebSocket, only what this page needs
+
+class Mqtt {
+  // on: open(), subscribed(), message(topic, bytes, retained), closed(why)
+  constructor(url, on) {
+    this.on = on;
+    this.rest = new Uint8Array(0);
+    this.number = 0;
+    this.ready = false;
+    this.over = false;
+    this.pinged = 0;
+    this.socket = new WebSocket(url, 'mqtt');   // throws when the address is no good
+    this.socket.binaryType = 'arraybuffer';
+    this.socket.onopen = () => this.send(0x10, [this.words('MQTT'), [4, 2, 0, 30], this.words('web-' + random(16))]);   // 3.1.1, clean session, 30 seconds
+    this.socket.onmessage = e => this.receive(e.data);
+    this.socket.onclose = () => this.end('Mất kết nối tới máy chủ');
+    this.patience = setTimeout(() => this.end('Máy chủ không trả lời'), 10000);
+  }
+
+  words(s) { const b = utf8.encode(s); return [b.length >> 8, b.length & 255, ...b]; }
+
+  send(kind, parts) {
+    const body = [].concat(...parts.map(p => Array.from(p)));
+    const length = [];
+    let n = body.length;
+    do { const part = n % 128; n = Math.floor(n / 128); length.push(n > 0 ? part | 128 : part); } while (n > 0);
+    if (this.socket.readyState === 1) this.socket.send(new Uint8Array([kind, ...length, ...body]));
+  }
+
+  next() { this.number = this.number % 65535 + 1; return [this.number >> 8, this.number & 255]; }
+
+  subscribe(topics) { this.send(0x82, [this.next(), ...topics.map(t => [...this.words(t), 1])]); }
+
+  publish(topic, message) { this.send(0x32, [this.words(topic), this.next(), utf8.encode(message)]); }   // QoS 1, never retained
+
+  // Asks whether the line is still good; silence ends it.
+  ping() {
+    if (!this.ready || this.pinged) return;
+    this.pinged = setTimeout(() => this.end('Máy chủ im lặng'), 8000);
+    this.send(0xC0, []);
+  }
+
+  receive(data) {
+    if (this.over) return;
+    if (!(data instanceof ArrayBuffer)) return this.end('Máy chủ này không nói MQTT');
+    // The packets need not begin or end where the WebSocket's messages do.
+    const all = new Uint8Array(this.rest.length + data.byteLength);
+    all.set(this.rest); all.set(new Uint8Array(data), this.rest.length);
+    let at = 0;
+    while (!this.over) {
+      let length = 0, size = 0, whole = false;
+      while (size < 4 && at + 1 + size < all.length) {
+        const b = all[at + 1 + size];
+        length += (b & 127) * Math.pow(128, size++);
+        if (b < 128) { whole = true; break; }
+      }
+      if (!whole && size === 4 || length > MOST_BYTES) return this.end('Máy chủ gửi gói tin lạ');
+      if (!whole || at + 1 + size + length > all.length) break;   // the rest is still on its way
+      this.take(all[at], all.subarray(at + 1 + size, at + 1 + size + length));
+      at += 1 + size + length;
+    }
+    this.rest = all.slice(at);
+  }
+
+  take(kind, body) {
+    switch (kind >> 4) {
+      case 2:
+        if (body.length !== 2 || body[1] !== 0) return this.end(body[1] === 4 || body[1] === 5 ? 'Máy chủ đòi tài khoản' : 'Máy chủ từ chối');
+        clearTimeout(this.patience);
+        this.ready = true;
+        this.beat = setInterval(() => this.ping(), 20000);
+        return this.on.open();
+      case 3: {
+        const topic = body[0] << 8 | body[1], quality = kind >> 1 & 3, start = 2 + topic + (quality ? 2 : 0);
+        if (body.length < start) return this.end('Máy chủ gửi gói tin lạ');
+        if (quality) this.send(0x40, [body.subarray(start - 2, start)]);
+        return this.on.message(text.decode(body.subarray(2, 2 + topic)), body.subarray(start), (kind & 1) === 1);
+      }
+      case 9:
+        if (body.subarray(2).some(code => code === 0x80)) return this.end('Máy chủ không cho nghe tool');
+        return this.on.subscribed();
+      case 13:
+        clearTimeout(this.pinged);
+        this.pinged = 0;
+    }
+  }
+
+  // Ends it from this side, or tells that it has ended. Only once.
+  end(why) {
+    if (this.over) return;
+    this.over = true; this.ready = false;
+    clearTimeout(this.patience); clearTimeout(this.pinged); clearInterval(this.beat);
+    if (this.socket.readyState === 1) this.send(0xE0, []);
+    this.socket.onclose = this.socket.onmessage = this.socket.onopen = null;
+    this.socket.close();
+    if (why) this.on.closed(why);
+  }
+}
+
+// ---------------------------------------------------------------- the tool behind the code
+
+let me = random(12);                 // the tool counts open pages by this; a tab keeps it when it is loaded again
+try { me = sessionStorage.getItem('goilinh.trang') || me; sessionStorage.setItem('goilinh.trang', me); } catch (e) { }
+const ASK_EVERY = 25000, ANSWER_WITHIN = 5000, RESULT_WITHIN = 12000;
+
+let code = '', broker = MAY_CHU, brokerWrong = false;
+let line = null, failures = 0, retry = 0;
+let offer = null, offered = '';      // what the tool says it offers, and the text it said it with
+let live = false, seen = false;      // the tool answers; the tool has answered since the code was typed
+let question = '', missed = 0, askTimer = 0;
+let there = false;                   // it has answered, but what it offers is still on its way
+let amount = 5;
+const orders = new Map();            // by id: the commands of this page
+let latest = null;
+
+const topic = name => 'goilinh/' + code + '/' + name;
+
+function connect() {
+  clearTimeout(retry);
+  if (line) line.end();
+  line = null;
+  forget();
+  showBroker();
+  if (brokerWrong) return tell('bad', 'Link sai địa chỉ máy chủ', 'Địa chỉ phải bắt đầu bằng wss://. Mở lại link từ tool.');
+  if (!code) return tell('calm', 'Chưa có mã', 'Gõ mã 6 số của tool vào ô này.');
+  tell('calm', 'Đang nối máy chủ', '');
+  try {
+    line = new Mqtt(broker, {
+      open() { line.subscribe([topic('songcon'), topic('traloi')]); },
+      subscribed() {
+        failures = 0;
+        tell('calm', 'Đang tìm tool', '');
+        ask();
+      },
+      message: hear,
+      closed(why) {
+        line = null;
+        forget();
+        const pause = Math.min(30, Math.pow(2, failures++)) * (800 + 400 * Math.random());
+        tell('unsure', navigator.onLine === false ? 'Máy này đang mất mạng' : why, 'Đang nối lại, đợi một chút.');
+        retry = setTimeout(connect, pause);
+      }
+    });
+  } catch (e) { tell('bad', 'Không nối được máy chủ', 'Địa chỉ máy chủ không dùng được.'); }
+}
+
+function forget() {
+  clearTimeout(askTimer);
+  question = ''; there = false; missed = 0; live = false; offer = null;
+  enable();
+}
+
+function notThere() {
+  clearTimeout(askTimer);
+  askTimer = setTimeout(ask, ASK_EVERY);
+  live = false; enable();
+  if (seen) tell('unsure', 'Tool đã tắt hoặc mất mạng', 'Tool mở lại thì trang tự thấy. Nếu tool đã đổi mã thì gõ mã mới.');
+  else tell('bad', 'Không thấy tool với mã này', 'Xem lại mã, tool phải đang mở và báo "Đã nối".');
+}
+
+// Is the tool there? It answers "comat".
+function ask() {
+  clearTimeout(askTimer);
+  if (!line || !line.ready) return;
+  question = random(12);
+  line.publish(topic('lenh'), JSON.stringify({ id: question, viec: 'hoi', trang: me }));
+  askTimer = setTimeout(() => {
+    missed++;
+    if (!offer) return notThere();
+    if (!live || missed > 1) {
+      live = false; enable();
+      tell('unsure', 'Tool không trả lời', 'Có thể máy chạy tool đang mất mạng. Trang tự thử lại.');
+    }
+    ask();
+  }, ANSWER_WITHIN);
+}
+
+function hear(where, bytes) {
+  if (where === topic('songcon')) return meet(text.decode(bytes));
+  if (where !== topic('traloi')) return;
+  let said;
+  try { said = JSON.parse(text.decode(bytes)); } catch (e) { return; }
+  if (!said || typeof said.id !== 'string') return;
+  if (said.kq === 'comat' && said.id === question) {
+    question = ''; missed = 0;
+    clearTimeout(askTimer);
+    askTimer = setTimeout(ask, ASK_EVERY);
+    there = !offer;                  // not every broker keeps the presence; the tool then sends it again
+    if (offer) alive();
+    return;
+  }
+  const order = orders.get(said.id);
+  if (order) answered(order, said.kq, short(said.chu, 160));
+}
+
+function alive() {
+  live = seen = true;
+  tell('good', 'Tool đang mở', 'Bấm nút nào, tool gọi lính đó vào game.');
+  enable();
+}
+
+const short = (s, most) => typeof s === 'string' ? s.slice(0, most) : '';
+const whole = (n, least, most) => Number.isInteger(n) && n >= least && n <= most;
+
+// The presence message comes from the tool, but anybody could write there: only what looks right is taken.
+function meet(said) {
+  let o = null;
+  try { o = JSON.parse(said); } catch (e) { }
+  const good = o && o.v === 1 && o.tt === 'online' && whole(o.toida, 1, 99999) &&
+    Array.isArray(o.muc) && o.muc.length <= 6 && o.muc.every(n => whole(n, 1, o.toida)) &&
+    Array.isArray(o.loai) && o.loai.length <= 20 && o.loai.every(k => k && whole(k.t, 0, 63) && whole(k.lo, 1, 99999) && [k.do, k.xanh, k.ta].every(s => typeof s === 'string'));
+  if (!good) { offer = null; there = false; return notThere(); }
+  const same = live && offer.may === o.may;
+  offer = o;
+  if (said !== offered) { offered = said; draw(); }
+  if (there) { there = false; return alive(); }
+  if (!same) ask();   // it says it is there; it shows as open once it answers
+}
+
+// ---------------------------------------------------------------- commands
+
+const lots = kind => Math.ceil(amount / kind.lo) * kind.lo;   // a gift brings a whole lot
+
+function give(what, command) {
+  if (!live || !line || !line.ready) return;
+  const order = { id: random(12), what, at: new Date(), row: document.createElement('li'), state: 'calm', result: 'Đang gửi…' };
+  command.id = order.id;
+  orders.set(order.id, order);
+  order.timer = setTimeout(() => settle(order, 'bad', 'Tool không trả lời, lệnh có thể chưa tới'), ANSWER_WITHIN);
+  line.publish(topic('lenh'), JSON.stringify(command));
+  latest = order;
+  const time = document.createElement('time'), asked = document.createElement('span');
+  time.textContent = order.at.toLocaleTimeString('vi-VN', { hour12: false });
+  asked.textContent = what;
+  order.cell = document.createElement('span');
+  order.row.append(time, asked, order.cell);
+  $('log').prepend(order.row);
+  $('history').hidden = false;
+  if (orders.size > 30) { const oldest = orders.values().next().value; clearTimeout(oldest.timer); oldest.row.remove(); orders.delete(oldest.id); }
+  settle(order, order.state, order.result);
+}
+
+function answered(order, result, words) {
+  const lower = words ? words[0].toLowerCase() + words.slice(1) : '';
+  clearTimeout(order.timer);
+  switch (result) {
+    case 'dang':
+      order.timer = setTimeout(() => settle(order, 'unsure', 'Tool đã nhận, chưa biết kết quả'), RESULT_WITHIN);
+      return settle(order, 'calm', 'Tool đã nhận, đang gửi vào game…');
+    case 'nhan': return settle(order, 'good', words && !/^game/i.test(words) ? 'Game đã nhận: ' + lower : words || 'Game đã nhận');
+    case 'gui': return settle(order, 'unsure', words || 'Đã gửi');
+    case 'loi': return settle(order, 'bad', 'Lỗi: ' + (lower || 'tool không làm được'));
+  }
+}
+
+function settle(order, state, result) {
+  order.cell.className = state;
+  order.cell.textContent = result;
+  if (order !== latest) return;
+  $('last').hidden = false;
+  $('lastWhat').textContent = order.what;
+  $('lastResult').className = state;
+  $('lastResult').textContent = result;
+}
+
+// ---------------------------------------------------------------- what is on the page
+
+function tell(state, words, more) {
+  if ($('stateText').textContent !== words) $('stateText').textContent = words;
+  $('stateText').className = state;
+  if ($('stateMore').textContent !== more) $('stateMore').textContent = more;
+}
+
+function showBroker() {
+  let host = '';
+  try { host = new URL(broker).host; } catch (e) { }
+  $('broker').textContent = brokerWrong ? '' : broker === MAY_CHU ? 'Máy chủ chung: ' + host : 'Máy chủ riêng theo link: ' + host;
+  $('usual').hidden = !brokerWrong && broker === MAY_CHU;
+}
+
+function element(tag, className, words) {
+  const e = document.createElement(tag);
+  e.className = className;
+  e.textContent = words;
+  return e;
+}
+
+function draw() {
+  $('steps3').hidden = true;
+  $('panel').hidden = false;
+  if (amount > offer.toida) amount = offer.toida;
+
+  $('steps').replaceChildren(...offer.muc.map(n => {
+    const b = element('button', '', String(n));
+    b.type = 'button';
+    b.onclick = () => { amount = n; $('other').value = ''; count(); };
+    return b;
+  }));
+
+  const red = element('div', 'side red', 'PHE ĐỎ'), blue = element('div', 'side blue', 'PHE XANH');
+  red.append(element('small', '', 'căn cứ')); blue.append(element('small', '', 'tàu'));
+  const cells = [red, blue];
+  for (const kind of offer.loai) {
+    const what = element('div', 'what', short(kind.ta, 40)), pair = [];
+    for (const side of ['do', 'xanh']) {
+      const name = short(kind[side], 40), b = element('button', 'unit ' + (side === 'do' ? 'red' : 'blue'), '');
+      b.type = 'button';
+      b.append(element('span', '', name), element('b', '', ''));
+      b.kind = kind;
+      b.side = side === 'do' ? 'Phe Đỏ' : 'Phe Xanh';
+      b.unit = name;
+      b.onclick = () => give(b.side + ' +' + lots(kind) + ' ' + name, { viec: 'goi', phe: side, loai: kind.t, so: amount });
+      pair.push(b);
+    }
+    cells.push(what, ...pair);
+  }
+  // One row of the grid for each kind; on a narrow screen the words get a row of their own (the style sheet).
+  $('units').replaceChildren(...cells);
+  layRows();
+
+  $('fullMore').textContent = short(offer.duquan, 80);
+  $('startMore').textContent = offer.batdau === true ? 'Từ sảnh: vào tập kết. Bấm lần nữa: đếm ngược 3, 2, 1' : 'Kiểu quà TikTok không làm được: bấm L trong game';
+  count();
+  enable();
+}
+
+const narrow = matchMedia('(max-width: 640px)');
+function layRows() {
+  Array.from($('units').children).forEach((cell, i) => {
+    const row = i < 2 ? 1 : Math.floor((i - 2) / 3) + 1;   // the kind, from 1
+    cell.style.gridRow = i < 2 ? 1 : narrow.matches ? 2 * row + ((i - 2) % 3 ? 1 : 0) : row + 1;
+  });
+}
+narrow.addEventListener('change', layRows);
+
+function count() {
+  let chosen = false;
+  for (const b of $('steps').children) {
+    const on = b.textContent === String(amount);
+    b.setAttribute('aria-pressed', on);
+    chosen = chosen || on;
+  }
+  $('other').classList.toggle('used', !chosen);
+  if (!chosen && document.activeElement !== $('other')) $('other').value = String(amount);
+  for (const b of $('units').querySelectorAll('.unit')) {
+    b.lastChild.textContent = '+' + lots(b.kind);
+    b.setAttribute('aria-label', b.side + ' gọi ' + lots(b.kind) + ' ' + b.unit);
+  }
+  store('goilinh.so', String(amount));
+}
+
+function enable() {
+  for (const b of $('panel').querySelectorAll('.unit, #full')) b.disabled = !live;
+  $('start').disabled = !live || !offer || offer.batdau !== true;
+}
+
+// Kept for the next visit, where the browser allows it.
+function store(key, value) { try { localStorage.setItem(key, value); } catch (e) { } }
+function stored(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
+
+// ---------------------------------------------------------------- the code and where it comes from
+
+const fragment = () => code + (broker === MAY_CHU ? '' : '&may=' + broker);
+
+// "123456" or "123456&may=wss://host:port/path"
+function read(words) {
+  const parts = words.replace(/^#/, '').split('&');
+  const digits = parts[0].replace(/^ma=/, '').replace(/\D/g, '');
+  if (digits.length !== 6) return false;
+  code = digits; broker = MAY_CHU; brokerWrong = false;
+  const other = parts.slice(1).find(p => p.startsWith('may='));
+  if (other) {
+    try {
+      const url = new URL(decodeURIComponent(other.slice(4)));
+      if (url.protocol !== 'wss:' || url.username || url.password || url.hash) throw 0;
+      broker = url.href;
+    } catch (e) { brokerWrong = true; }
+  }
+  return true;
+}
+
+function remember() {
+  if (brokerWrong) return;
+  store('goilinh.ma', fragment());
+  try { history.replaceState(null, '', '#' + fragment()); } catch (e) { }
+}
+
+function begin() {
+  seen = false; failures = 0;
+  if (code) { $('code').value = code; remember(); }
+  connect();
+}
+
+$('code').addEventListener('input', () => {
+  const typed = $('code').value;
+  // A whole link pasted into the field works as well.
+  if (typed.includes('#') && read(typed.slice(typed.indexOf('#')))) { $('code').blur(); return begin(); }
+  const digits = typed.replace(/\D/g, '').slice(0, 6);
+  if (typed !== digits) $('code').value = digits;
+  const wanted = digits.length === 6 ? digits : '';
+  if (wanted === code) return;
+  code = wanted;
+  if (code) $('code').blur();        // the keyboard of a phone makes room
+  begin();
+});
+$('code').addEventListener('focus', () => $('code').select());
+$('other').addEventListener('input', () => {
+  const digits = $('other').value.replace(/\D/g, '').slice(0, 5);
+  if ($('other').value !== digits) $('other').value = digits;
+  const n = parseInt(digits, 10);
+  if (n > 0) { amount = Math.min(n, offer ? offer.toida : 9999); count(); }
+});
+$('other').addEventListener('blur', () => { $('other').value = ''; count(); });
+$('other').addEventListener('keydown', e => { if (e.key === 'Enter') $('other').blur(); });
+$('usual').onclick = () => { broker = MAY_CHU; brokerWrong = false; begin(); };
+$('full').onclick = () => give('Đủ quân cho cả hai phe', { viec: 'duquan' });
+$('start').onclick = () => give('Bắt đầu trận', { viec: 'batdau' });
+
+addEventListener('hashchange', () => { if (read(location.hash)) begin(); });
+addEventListener('online', () => { if (code && !line) connect(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !code) return;
+  if (!line) connect(); else line.ping();   // a phone that slept may have lost the line without knowing
+});
+addEventListener('pagehide', () => { clearTimeout(retry); if (line) line.end(); line = null; });
+addEventListener('pageshow', e => { if (e.persisted && code) connect(); });
+
+const before = parseInt(stored('goilinh.so'), 10);
+if (whole(before, 1, 9999)) amount = before;
+if (!read(location.hash) && !read(new URLSearchParams(location.search).get('ma') || '')) read(stored('goilinh.ma'));
+begin();
+})();
+</script>
+</body>
+</html>
