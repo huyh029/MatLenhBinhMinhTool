@@ -6,7 +6,7 @@ Một trang HTML tĩnh. Trang gửi lệnh cho tool **GoiLinh.exe** qua MQTT, to
 
 1. Vào **Settings → Pages** của repo.
 2. Ở **Build and deployment**, chọn **Deploy from a branch**.
-3. Chọn nhánh `web-tool`, thư mục `/ (root)`, bấm **Save**.
+3. Chọn nhánh `main`, thư mục `/ (root)`, bấm **Save**.
 4. Sau một hai phút, GitHub hiện địa chỉ trang ở đầu mục Pages.
 
 Tài khoản GitHub miễn phí chỉ bật được Pages cho repo công khai (public).
