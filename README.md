@@ -16,4 +16,4 @@ Tài khoản GitHub miễn phí chỉ bật được Pages cho repo công khai (
 1. Mở `GoiLinh.exe` trên máy chạy game. Tool hiện một mã 6 số.
 2. Mở trang, nhập mã đó. Trang báo "Tool đang mở" là gọi lính được.
 
-Không phải cấu hình gì thêm. Mặc định trang dùng máy chủ MQTT công cộng `broker.hivemq.com`. Ai biết mã đều gọi được lính, nên đừng để mã hiện trên livestream. Lộ mã thì bấm **Đổi mã** trong tool.
+Không phải cấu hình gì thêm. Mặc định trang dùng máy chủ MQTT công cộng `broker.hivemq.com`. Ai biết mã đều gọi được lính và ép thắng được, nên đừng để mã hiện trên livestream. Lộ mã thì bấm **Đổi mã** trong tool.
