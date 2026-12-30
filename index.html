@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#111419">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<!-- Nothing is loaded from anywhere, and the only thing the page may talk to is an encrypted WebSocket. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src wss:; base-uri 'none'; form-action 'none'">
+<!-- No script or style comes from elsewhere, and the only thing the page may talk to is an encrypted WebSocket. Pictures of gifts and viewers are loaded from their own addresses. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; connect-src wss:; base-uri 'none'; form-action 'none'">
 <title>Gọi lính</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1f26'/%3E%3Cpath d='M7 14l9-6 9 6M7 23l9-6 9 6' fill='none' stroke='%23eef1f5' stroke-width='3'/%3E%3C/svg%3E">
 <style>
@@ -160,8 +160,19 @@ button:disabled { cursor: default; opacity: .42; }
 .gift em { align-self: end; width: calc(100% + 6px); margin-top: 5px; padding: 6px 0; font-style: normal; background: #fe2c55; visibility: hidden; }
 .gift[aria-pressed="true"] { background: #ffffff12; border-color: #ffffff30; } .gift[aria-pressed="true"] em { visibility: visible; }
 #trayFoot { padding: 8px 4px 0; font-size: 13px; color: #ffffff90; }
-#who { position: absolute; left: 12px; right: 12px; bottom: 76px; z-index: 4; display: flex; gap: 8px; padding: 12px; border-radius: 12px; background: #16181dfa; }
-#who input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-size: 16px; }
+#who {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; gap: 11px; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 100%; overflow-y: auto;
+  border-radius: 14px 14px 0 0; background: #16181d; animation: up .2s ease-out;
+}
+#who h2 { font-size: 18px; font-weight: 600; color: #fff; } #who p { font-size: 13.5px; color: #ffffff90; }
+#who label { display: grid; gap: 4px; font-size: 13.5px; color: #ffffffb0; }
+#who input { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-size: 16px; color: #fff; }
+#who input:user-invalid { border-color: #f08a7f; }
+#picRow { display: flex; align-items: center; gap: 12px; } #picRow .face { width: 72px; height: 72px; font-size: 30px; }
+#screen #who button { height: 40px; padding: 0 14px; font-size: 14.5px; } #screen #who #enter { height: 46px; background: #fe2c55; font-size: 16px; }
+#screen #newMe { background: none; color: #ffffffb0; }
+.face { position: relative; overflow: hidden; } .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+i img { display: block; width: 1.25em; height: 1.25em; object-fit: contain; }
 #toast { position: absolute; z-index: 6; left: 50%; top: 30%; transform: translateX(-50%); width: max-content; max-width: 84%; padding: 10px 15px; border-radius: 9px; background: #000d; font-size: 15px; text-align: center; pointer-events: none; }
 @keyframes come { from { transform: translateX(-60%); opacity: 0; } }
 @keyframes bump { 40% { transform: scale(1.45); } }
@@ -367,7 +378,7 @@ footer button { min-height: 40px; font-size: 14px; }
     <div id="banners"></div>
     <ul id="chat" aria-label="Bình luận"></ul>
     <form id="say">
-      <button id="myself" type="button" aria-label="Đổi tên của tôi"></button>
+      <button id="myself" type="button" aria-label="Hồ sơ của tôi"></button>
       <input id="words" type="text" maxlength="150" autocomplete="off" enterkeyhint="send" placeholder="Bình luận…" aria-label="Bình luận">
       <button id="sayIt" type="submit" hidden>Gửi</button>
       <button id="openTray" type="button" aria-label="Tặng quà">🎁</button>
@@ -382,7 +393,17 @@ footer button { min-height: 40px; font-size: 14px; }
     <div id="gifts"></div>
     <p id="trayFoot">Mã đối chiếu: <b id="purseCode">–</b></p>
   </div>
-  <form id="who" hidden><input id="viewerName" type="text" maxlength="24" autocomplete="off" placeholder="Tên người xem" aria-label="Tên người xem"><button type="submit">Xong</button></form>
+  <form id="who" aria-label="Hồ sơ người xem" hidden>
+    <h2>Hồ sơ người xem</h2>
+    <p>Game nhận đúng bốn thông tin này, như với người xem TikTok thật.</p>
+    <div id="picRow"><span id="picNow"></span><button id="choose" type="button">Chọn ảnh</button><button id="noPic" type="button">Bỏ ảnh</button><input id="file" type="file" accept="image/*" hidden></div>
+    <label>Tên hiển thị (nickname)<input id="viewerName" type="text" maxlength="30" autocomplete="off" required placeholder="Ví dụ: Minh Anh"></label>
+    <label>ID TikTok (unique_id), không có @<input id="viewerUnique" type="text" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" required pattern="[A-Za-z0-9._]{2,24}" title="Chữ không dấu, số, dấu chấm, gạch dưới; từ 2 đến 24 ký tự"></label>
+    <label>Số người dùng (user_id)<input id="viewerId" type="text" inputmode="numeric" maxlength="20" autocomplete="off" required pattern="[0-9]{5,20}" title="Từ 5 đến 20 chữ số"></label>
+    <label>Link ảnh đại diện (avatar_url), có thể để trống<input id="viewerLink" type="url" maxlength="500" autocomplete="off" pattern="https://.+" title="Bắt đầu bằng https://" placeholder="https://… hoặc bấm Chọn ảnh"></label>
+    <button id="enter" type="submit">Vào xem LIVE</button>
+    <button id="newMe" type="button">Tạo người xem khác</button>
+  </form>
   <p id="toast" role="status" hidden></p>
 </div></section>
 
@@ -829,7 +850,7 @@ function hold(code, coins) {
 
 const number = n => n.toLocaleString('vi-VN');
 const inRoom = () => page === 'thucte' && offer !== null && offer.mophong === true;
-const NEWEST = 1;                    // offer.phong: this tool knows combos, likes and what the others do
+const NEWEST = 2;                    // offer.phong: this tool knows combos, likes, what the others do, and profiles
 const mayAct = () => live && inRoom() && purse !== null && offer.phong === NEWEST;
 
 // What is left once everything on its way is paid, so that nobody taps more than the purse holds.
@@ -853,12 +874,21 @@ function showPurse() {
   $('purseCode').textContent = purse ? purse.code : '–';
   for (const id of ['follow', 'share', 'like', 'openTray', 'words', 'sayIt']) $(id).disabled = !able;
   if (!able) { $('tray').hidden = true; $('shade').hidden = $('who').hidden; }
+  if (inRoom() && !known && $('who').hidden) openMe();
+  if (able && known && told !== purse.code) { told = purse.code; setTimeout(sendMe, 0); }      // a Reset, or the tool was started anew
   for (const b of $('gifts').children) b.disabled = !able || coins < b.gift.x;
 }
 
-// Stand-ins, not the pictures of TikTok: known gifts by id, the others by price.
-const PICTURES = { 5655: '🌹', 5269: '🎵', 5487: '💗', 5658: '🧴', 5509: '🕶️', 6267: '🐶', 6064: '🎮', 7168: '💸', 11046: '🌌' };
-const picture = gift => PICTURES[gift.i] || (gift.x >= 1000 ? '🚀' : gift.x >= 500 ? '💎' : gift.x >= 200 ? '🦊' : gift.x >= 100 ? '🎩' : gift.x >= 20 ? '🍩' : gift.x >= 10 ? '🧢' : gift.x >= 5 ? '🍦' : '🌷');
+// The gifts' pictures by id (GiftDatabase.json of the game); without one, or when it does not load, a sign by price.
+const PICTURES = { 5655: 'maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189', 5269: 'maliva/webcast-va/802a21ae29f9fae5abe3693de9f874bd', 6064: 'maliva/webcast-va/3f02fa9594bd1495ff4e8aa5ae265eef', 5487: 'maliva/webcast-va/a4c4dc437fd3a6632aba149769491f49.png', 8913: 'maliva/webcast-va/eb77ead5c3abb6da6034d3cf6cfeb438', 5658: 'maliva/webcast-va/20b8f61246c7b6032777bb81bf4ee055', 9875: 'maliva/webcast-va/resource/312f721603de550519983ca22f5cc445.png', 8825: 'maliva/webcast-va/resource/d53125bd5416e6f2f6ab61da02ddd302.png', 9947: 'maliva/webcast-va/resource/e033c3f28632e233bebac1668ff66a2f.png', 5509: 'maliva/webcast-va/08af67ab13a8053269bf539fd27f3873.png', 10138: 'maliva/webcast-va/resource/3c5e5fc699ed9bee71e79cc90bc5ab37.png', 6267: 'maliva/webcast-va/148eef0884fdb12058d1c6897d1e02b9', 5585: 'maliva/webcast-va/cb4e11b3834e149f08e1cdcc93870b26', 11046: 'maliva/webcast-va/resource/79a02148079526539f7599150da9fd28.png', 7168: 'maliva/webcast-va/e0589e95a2b41970f0f30f6202f5fce6', 6007: 'maliva/webcast-va/9f8bd92363c400c284179f6719b6ba9c', 13072: 'maliva/webcast-va/resource/1d3f3738f57d6a45dd6df904bedd59ae.png', 15064: 'alisg/webcast-sg/resource/b9321d0563504990e8fcf73466f4c895.png', 10667: 'maliva/webcast-va/resource/18c51791197b413bbd1b4f1b983bda36.png', 7123: 'maliva/webcast-va/9e7ebdca64b8f90fcc284bb04ab92d24', 7569: 'maliva/webcast-va/20ec0eb50d82c2c445cb8391fd9fe6e2' };
+const sign = gift => gift.x >= 1000 ? '🚀' : gift.x >= 500 ? '💎' : gift.x >= 200 ? '🦊' : gift.x >= 100 ? '🎩' : gift.x >= 20 ? '🍩' : gift.x >= 10 ? '🧢' : gift.x >= 5 ? '🍦' : '🌷';
+const giftName = gift => short(gift.q, 40) || short(gift.t, 40);
+function picture(gift) {
+  const e = element('i', '', sign(gift)), path = PICTURES[gift.i];
+  if (path) { const p = image('https://p16-webcast.tiktokcdn.com/img/' + path + '~tplv-obj.webp'); p.addEventListener('load', () => e.replaceChildren(p)); }
+  return e;
+}
+function image(from) { const p = new Image(); p.alt = ''; p.draggable = false; p.referrerPolicy = 'no-referrer'; p.src = from; return p; }
 
 let giftSide = 'do';
 function drawGifts() {
@@ -867,7 +897,7 @@ function drawGifts() {
     const b = element('button', 'gift', '');
     b.type = 'button'; b.gift = gift;
     b.setAttribute('aria-pressed', false);
-    b.append(element('i', '', picture(gift)), element('span', '', short(gift.t, 40)), element('small', '', number(gift.x) + ' xu' + (gift.n ? ', +' + number(gift.n) + ' quân' : '')), element('em', '', 'Tặng'));
+    b.append(picture(gift), element('span', '', giftName(gift)), element('small', '', number(gift.x) + ' xu'), element('small', '', short(gift.t, 40) + (gift.n ? ' +' + number(gift.n) : '')), element('em', '', 'Tặng'));
     b.onclick = () => {              // the first tap chooses, the second gives
       if (b.getAttribute('aria-pressed') !== 'true') { for (const other of $('gifts').children) other.setAttribute('aria-pressed', other === b); return; }
       closeAll();
@@ -880,7 +910,8 @@ function drawGifts() {
 
 function asViewer(what, command) {
   if (!mayAct()) return;
-  const code = purse.code, order = give(what, Object.assign(command, { trang: me, ma: code, ten: $('viewerName').value.trim() }));
+  if (!known) return void openMe();
+  const code = purse.code, order = give(what, Object.assign(command, { trang: me, ma: code }));
   if (order) order.code = code;
   return order;
 }
@@ -891,6 +922,7 @@ let combo = null;                    // {gift, count, wait: not sent yet, sends,
 
 function toss(gift) {
   if (!mayAct()) return;
+  if (!known) return openMe();
   if (left() < gift.x) { letGo(); return toast('Không đủ xu'); }
   if (combo && combo.gift.i !== gift.i) { pour(); clearTimeout(combo.sends); clearTimeout(combo.ends); combo = null; }
   if (!combo) combo = { gift, count: 0, wait: 0, sends: 0, ends: 0, key: random(8) };
@@ -898,7 +930,7 @@ function toss(gift) {
   if (!combo.sends) pour();
   clearTimeout(combo.ends);
   combo.ends = setTimeout(endCombo, COMBO_FOR);
-  banner(combo.key, myName(), gift, combo.count);
+  banner(combo.key, who.ten, gift, combo.count, who.una);
   $('comboBox').hidden = false;
   $('combo').querySelector('b').textContent = '×' + number(combo.count);
   replay($('combo'), 'run');
@@ -910,7 +942,7 @@ function pour() {
   now.sends = 0;
   if (!now.wait) return;
   const many = Math.min(now.wait, 9999), sum = many * now.gift.x;
-  const order = asViewer('Tặng ' + short(now.gift.t, 40) + (many > 1 ? ' ×' + number(many) : '') + (now.gift.p === 'do' ? ', phe Đỏ, ' : ', phe Xanh, ') + number(sum) + ' xu', { viec: 'qua', qua: now.gift.i, so: many });
+  const order = asViewer('Tặng ' + giftName(now.gift) + (many > 1 ? ' ×' + number(many) : '') + (now.gift.p === 'do' ? ', phe Đỏ, ' : ', phe Xanh, ') + number(sum) + ' xu', { viec: 'qua', qua: now.gift.i, so: many });
   if (!order) { now.wait = 0; toast('Mất kết nối, quà chưa gửi được'); return showPurse(); }
   order.cost = sum;
   now.wait -= many;
@@ -931,6 +963,7 @@ function letGo() { clearTimeout(holding); clearInterval(holding); holding = 0; }
 let hearts = 0, heartsGo = 0, allHearts = 0;
 function love(x, y) {
   if (!mayAct()) return;
+  if (!known) return openMe();
   const h = element('span', 'heart', '♥');
   h.style.left = x - 16 + 'px'; h.style.top = y - 26 + 'px';
   h.style.setProperty('--drift', Math.round(Math.random() * 60 - 30) + 'px');
@@ -947,36 +980,38 @@ function sendHearts() {
 }
 
 // ---- what runs over the picture
-const myName = () => $('viewerName').value.trim() || 'Người xem ' + me.slice(0, 4);     // the tool makes up the same one
+const people = new Map();            // by unique_id: where their picture is
+const pictureOf = p => /^[A-Za-z0-9+/]{100,6000}={0,2}$/.test(p.hinh) ? 'data:image/jpeg;base64,' + p.hinh : typeof p.anh === 'string' && p.anh.startsWith('https://') ? p.anh : '';
 
-function face(name) {
+function face(name, from) {
   let sum = 0;
   for (const c of name) sum = (sum * 31 + c.codePointAt(0)) % 360;
   const e = element('span', 'face', (Array.from(name)[0] || '?').toUpperCase());
   e.style.background = 'hsl(' + sum + ' 45% 38%)';
   e.setAttribute('aria-hidden', true);
+  if (from) { const p = image(from); p.addEventListener('load', () => e.append(p)); }
   return e;
 }
 
-function line1(name, words, did) {
+function line1(name, words, did, ai) {
   const chat = $('chat'), low = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
   const row = element('li', did ? 'did' : ''), said = element('div', '', '');
   said.append(element('b', '', name), element('span', '', words));
-  row.append(face(name), said);
+  row.append(face(name, people.get(ai)), said);
   chat.append(row);
   while (chat.children.length > 80) chat.firstChild.remove();
   if (low) chat.scrollTop = chat.scrollHeight;
 }
 
 const banners = new Map();           // by viewer and gift: {row, count, name, gift, timer}
-function banner(key, name, gift, count) {
+function banner(key, name, gift, count, ai) {
   let b = banners.get(key);
   if (!b) {
     const row = element('div', 'banner' + (gift.p === 'xanh' ? ' blue' : ''), ''), plate = element('div', 'plate', ''), words = element('div', '', '');
-    words.append(element('b', '', name), element('small', '', 'tặng ' + short(gift.t, 40)));
-    plate.append(face(name), words, element('i', '', picture(gift)));
+    words.append(element('b', '', name), element('small', '', 'tặng ' + giftName(gift)));
+    plate.append(face(name, people.get(ai)), words, picture(gift));
     row.append(plate, element('strong', '', ''));
-    b = { row, name, gift };
+    b = { row, name, gift, ai };
     banners.set(key, b);
     $('banners').append(row);
     if (banners.size > 3) takeDown(banners.keys().next().value);
@@ -992,19 +1027,20 @@ function takeDown(key) {
   clearTimeout(b.timer);
   banners.delete(key);
   b.row.remove();
-  line1(b.name, 'đã tặng ' + short(b.gift.t, 40) + ' ×' + number(b.count), true);
+  line1(b.name, 'đã tặng ' + giftName(b.gift) + ' ×' + number(b.count), true, b.ai);
 }
 
 // The tool tells every page what went to the game. It comes over the broker, so only what looks right is shown.
 function happened(said) {
-  const name = short(said.ten, 24) || 'Người xem', mine = orders.has(said.cua);
-  if (said.kq === 'binhluan') return line1(name, short(said.chu, 150), false);
-  if (said.kq === 'theodoi') return line1(name, 'đã theo dõi', true);
-  if (said.kq === 'chiase') return line1(name, 'đã chia sẻ LIVE', true);
+  const name = short(said.ten, 30) || 'Người xem', mine = orders.has(said.cua), ai = short(said.ai, 24);
+  if (said.kq === 'hoso') { if (people.size > 500) people.clear(); people.set(ai, pictureOf(said)); return; }
+  if (said.kq === 'binhluan') return line1(name, short(said.chu, 150), false, ai);
+  if (said.kq === 'theodoi') return line1(name, 'đã theo dõi', true, ai);
+  if (said.kq === 'chiase') return line1(name, 'đã chia sẻ LIVE', true, ai);
   if (said.kq === 'tim' && whole(said.so, 1, 500)) { allHearts += said.so; $('likes').textContent = number(allHearts) + ' tim'; return; }
   if (said.kq !== 'qua' || mine || !whole(said.so, 1, 9999)) return;       // one's own gifts show at the tap
-  const gift = offer.qua.find(g => g.i === said.qua), key = name + '/' + said.qua, before = banners.get(key);
-  if (gift) banner(key, name, gift, (before ? before.count : 0) + said.so);
+  const gift = offer.qua.find(g => g.i === said.qua), key = ai + '/' + said.qua, before = banners.get(key);
+  if (gift) banner(key, name, gift, (before ? before.count : 0) + said.so, ai);
 }
 
 function replay(e, name) { e.classList.remove(name); void e.getBoundingClientRect(); e.classList.add(name); }
@@ -1018,7 +1054,52 @@ function toast(words) {
 }
 
 function closeAll() { for (const id of ['tray', 'who', 'shade']) $(id).hidden = true; }
-function showMe() { $('myself').replaceChildren(face(myName())); }
+
+// ---- who this visitor is: the four fields that the game gets of a TikTok viewer
+const blank = () => {
+  const digits = crypto.getRandomValues(new Uint8Array(15));
+  return { ten: '', una: 'user' + random(8), uid: '7' + Array.from(digits, d => d % 10).join('').padStart(18, '3'), anh: '', hinh: '' };
+};
+let who = blank(), known = false, told = '', draft = '';       // known: the visitor has filled it in; told: the purse it was sent with; draft: the picture in the form
+try {
+  const kept = JSON.parse(sessionStorage.getItem('goilinh.hoso') || stored('goilinh.hoso'));
+  if (kept && kept.ten && ['ten', 'una', 'uid', 'anh', 'hinh'].every(k => typeof kept[k] === 'string')) { who = kept; known = true; }
+} catch (e) { }
+
+function showMe() { $('myself').replaceChildren(face(who.ten || '?', pictureOf(who))); }
+function showDraft() {
+  $('picNow').replaceChildren(face($('viewerName').value.trim() || '?', pictureOf({ hinh: draft, anh: $('viewerLink').value.trim() })));
+  $('noPic').hidden = !draft && !$('viewerLink').value;
+}
+function fill(from) {
+  $('viewerName').value = from.ten; $('viewerUnique').value = from.una; $('viewerId').value = from.uid; $('viewerLink').value = from.anh; draft = from.hinh;
+  showDraft();
+}
+function openMe() {
+  closeAll(); fill(who);
+  $('enter').textContent = known ? 'Lưu' : 'Vào xem LIVE';
+  $('who').hidden = $('shade').hidden = false;
+}
+function sendMe() {
+  if (!mayAct() || !known) return;
+  people.set(who.una, pictureOf(who));
+  const command = { viec: 'hoso', ten: who.ten, una: who.una, uid: who.uid };
+  if (who.hinh) command.hinh = who.hinh; else if (who.anh) command.anh = who.anh;
+  asViewer('Gửi hồ sơ @' + who.una, command);
+}
+
+// A square of at most 128 pixels, small enough for one message.
+async function shrink(file) {
+  const from = await createImageBitmap(file), side = Math.min(from.width, from.height), canvas = document.createElement('canvas'), brush = canvas.getContext('2d');
+  for (const [size, quality] of [[128, .85], [128, .7], [112, .6], [96, .5], [72, .4]]) {
+    canvas.width = canvas.height = size;
+    brush.fillStyle = '#fff'; brush.fillRect(0, 0, size, size);
+    brush.drawImage(from, (from.width - side) / 2, (from.height - side) / 2, side, side, 0, 0, size, size);
+    const words = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+    if (words.length <= 6000) return words;
+  }
+  throw 0;
+}
 
 // ---------------------------------------------------------------- the launch console: key, guard, button
 
@@ -1143,9 +1224,18 @@ $('start').onclick = () => give('Bắt đầu trận', { viec: 'batdau' });
 $('tabUnits').onclick = () => turn('linh');
 $('tabNuke').onclick = () => turn('hatnhan');
 $('tabReal').onclick = () => turn('thucte');
-$('viewerName').value = stored('goilinh.ten').slice(0, 24);
 showMe();
-$('viewerName').addEventListener('input', () => { store('goilinh.ten', $('viewerName').value); showMe(); });
+for (const id of ['viewerName', 'viewerLink']) $(id).addEventListener('input', () => { if (id === 'viewerLink' && $(id).value) draft = ''; showDraft(); });
+$('viewerUnique').addEventListener('input', () => { $('viewerUnique').value = $('viewerUnique').value.replace(/^@+/, ''); });
+$('choose').onclick = () => $('file').click();
+$('noPic').onclick = () => { draft = $('viewerLink').value = ''; showDraft(); };
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0];
+  $('file').value = '';
+  if (!file) return;
+  try { draft = await shrink(file); $('viewerLink').value = ''; showDraft(); } catch (e) { toast('Không đọc được ảnh này'); }
+});
+$('newMe').onclick = () => { fill(blank()); $('viewerName').focus(); };
 $('say').addEventListener('submit', e => {
   e.preventDefault();
   const words = $('words').value.trim();
@@ -1154,9 +1244,21 @@ $('say').addEventListener('submit', e => {
 const writing = () => { const on = $('words').value.trim() !== ''; $('sayIt').hidden = !on; for (const id of ['openTray', 'share', 'like']) $(id).hidden = on; };
 $('words').addEventListener('input', writing);
 $('leave').onclick = () => { endCombo(); closeAll(); turn('linh'); };
-$('myself').onclick = () => { closeAll(); $('who').hidden = $('shade').hidden = false; $('viewerName').focus(); };
-$('who').addEventListener('submit', e => { e.preventDefault(); closeAll(); });
-$('shade').onclick = closeAll;
+$('myself').onclick = openMe;
+$('who').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('viewerName').value.trim();
+  if (!name) return void ($('viewerName').value = '');
+  endCombo(); sendHearts();
+  who = { ten: name, una: $('viewerUnique').value, uid: $('viewerId').value, anh: $('viewerLink').value.trim(), hinh: draft };
+  known = true;
+  try { sessionStorage.setItem('goilinh.hoso', JSON.stringify(who)); } catch (x) { }
+  store('goilinh.hoso', JSON.stringify(who));
+  closeAll(); showMe(); told = '';
+  $('follow').setAttribute('aria-pressed', false); $('follow').textContent = 'Theo dõi';
+  showPurse();
+});
+$('shade').onclick = () => { if (known || !$('tray').hidden) closeAll(); };
 $('openTray').onclick = () => { closeAll(); drawGifts(); $('tray').hidden = $('shade').hidden = false; };
 $('giftsRed').onclick = () => { giftSide = 'do'; drawGifts(); };
 $('giftsBlue').onclick = () => { giftSide = 'xanh'; drawGifts(); };
@@ -1182,7 +1284,7 @@ for (const over of ['pointerup', 'pointercancel', 'lostpointercapture']) $('comb
 $('combo').addEventListener('contextmenu', e => e.preventDefault());
 $('combo').onclick = e => { if (e.detail === 0 && combo) toss(combo.gift); };
 addEventListener('blur', letGo);
-addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && known) closeAll(); });
 $('pickRed').onclick = () => pick('do');
 $('pickBlue').onclick = () => pick('xanh');
 $('key').onclick = () => {
