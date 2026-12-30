@@ -90,10 +90,26 @@ button:disabled { cursor: default; opacity: .42; }
 #winBlue { background: #22406b; border-color: #37639f; }
 #winRed.sure, #winBlue.sure { background: #f2f4f7; border-color: #f2f4f7; color: #14181e; }
 
-/* the two pages of the panel */
-#tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 12px; padding: 4px; }
+/* the pages of the panel */
+#tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 12px; padding: 4px; }
 #tabs button { background: none; color: var(--dim); }
 #tabs button[aria-selected="true"] { background: var(--hover); color: var(--ink); }
+
+/* realistic mode: a viewer with a purse */
+#viewer { margin-top: 12px; }
+#purse { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 14px; align-items: end; }
+#purse .calm { font-size: 14px; }
+#coins { font-size: 30px; font-weight: 600; line-height: 1.2; color: var(--amber); }
+#purseCode { font-size: 18px; font-weight: 600; letter-spacing: .06em; }
+#purseMore { grid-column: 1 / 3; margin-top: 6px; }
+#say { display: grid; grid-template-columns: 190px 1fr auto; gap: 8px; margin-top: 12px; padding: 12px; }
+#say input { min-width: 0; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); }
+#say input::placeholder { color: var(--dim); }
+#gifts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; margin-top: 12px; padding: 12px; align-items: start; }
+#gifts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#gifts .unit small { display: block; font-size: 13.5px; font-weight: 400; color: #c3cad5; }
+#gifts .side, #gifts .unit { grid-column: 1; }
+#gifts .unit b { color: var(--amber); }
 
 /* the launch console */
 #console { margin-top: 12px; }
@@ -194,6 +210,9 @@ footer button { min-height: 40px; font-size: 14px; }
   .unit { min-height: 50px; padding: 6px 9px 6px 17px; gap: 6px; font-size: 15px; }
   .unit b { font-size: 16px; }
   #battle { grid-template-columns: 1fr; gap: 8px; }
+  #tabs button { padding: 6px 4px; font-size: 15px; }
+  #say { grid-template-columns: 1fr auto; } #viewerName { grid-column: 1 / 3; }
+  #gifts { gap: 4px 8px; padding: 10px; }
   #log li { grid-template-columns: 64px 1fr; }
   #desk { grid-template-columns: 1fr; gap: 20px; padding: 32px 26px; }
   #left { gap: 16px; }
@@ -229,7 +248,10 @@ footer button { min-height: 40px; font-size: 14px; }
 <div id="tabs" class="card" role="tablist" hidden>
   <button id="tabUnits" type="button" role="tab" aria-controls="panel" aria-selected="true">Gọi lính</button>
   <button id="tabNuke" type="button" role="tab" aria-controls="console" aria-selected="false">Hạt nhân</button>
+  <button id="tabReal" type="button" role="tab" aria-controls="viewer" aria-selected="false">Mô phỏng thực tế</button>
 </div>
+
+<p id="onlyReal" class="card unsure" style="margin-top: 12px; padding: 12px 14px" hidden>Tool đang ở chế độ mô phỏng thực tế: chỉ nhận quà và bình luận từ tab "Mô phỏng thực tế".</p>
 
 <main id="panel" hidden>
   <div id="amount">
@@ -266,6 +288,20 @@ footer button { min-height: 40px; font-size: 14px; }
       <button id="guard" type="button" aria-label="Nắp che nút phóng" aria-expanded="false"></button>
     </div>
   </div>
+</section>
+
+<section id="viewer" aria-label="Mô phỏng thực tế" hidden>
+  <div id="purse" class="card">
+    <p class="calm">Xu còn lại</p><p class="calm">Mã đối chiếu</p>
+    <p id="coins">–</p><p id="purseCode">–</p>
+    <p id="purseMore" role="status"></p>
+  </div>
+  <form id="say" class="card">
+    <input id="viewerName" type="text" maxlength="24" autocomplete="off" placeholder="Tên người xem" aria-label="Tên người xem">
+    <input id="words" type="text" maxlength="150" autocomplete="off" placeholder="Bình luận" aria-label="Bình luận">
+    <button id="sayIt" type="submit">Gửi</button>
+  </form>
+  <div id="gifts" class="card"></div>
 </section>
 
 <section id="history" hidden>
@@ -485,6 +521,7 @@ function hear(where, bytes) {
   let said;
   try { said = JSON.parse(text.decode(bytes)); } catch (e) { return; }
   if (!said || typeof said.id !== 'string') return;
+  if (said.kq === 'vi') { if (said.id === me && offer && said.may === offer.may) hold(said.ma, said.xu); return; }
   if (said.kq === 'comat' && said.id === question) {
     question = ''; missed = 0;
     clearTimeout(askTimer);
@@ -494,6 +531,7 @@ function hear(where, bytes) {
     return;
   }
   const order = orders.get(said.id);
+  if (order && order.code && purse && order.code === purse.code && Number.isInteger(said.xu)) hold(purse.code, said.xu);
   if (order) answered(order, said.kq, short(said.chu, 160));
 }
 
@@ -513,10 +551,16 @@ function meet(said) {
   const good = o && o.v === 1 && o.tt === 'online' && whole(o.toida, 1, 99999) &&
     Array.isArray(o.muc) && o.muc.length <= 6 && o.muc.every(n => whole(n, 1, o.toida)) &&
     Array.isArray(o.loai) && o.loai.length <= 20 && o.loai.every(k => k && whole(k.t, 0, 63) && whole(k.lo, 1, 99999) && [k.do, k.xanh, k.ta].every(s => typeof s === 'string'));
+  if (good) o.qua = Array.isArray(o.qua) && o.qua.length <= 80 ? o.qua.filter(g => g && whole(g.i, 1, 2147483647) && whole(g.x, 1, 9999999) && whole(g.n, 0, 99999) && typeof g.t === 'string' && (g.p === 'do' || g.p === 'xanh')) : [];
   if (!good) { offer = null; there = false; return notThere(); }
-  const same = live && offer.may === o.may;
+  const same = live && offer.may === o.may, real = offer !== null && offer.mophong === true;
   offer = o;
-  if (said !== offered) { offered = said; draw(); }
+  if (purse && purse.tool !== o.may) hold('', -1);      // the tool was started anew: its purses are gone
+  if (said !== offered) {
+    offered = said;
+    if (o.mophong === true && !real) page = 'thucte';   // nothing else is taken now
+    draw();
+  }
   if (there) { there = false; return alive(); }
   if (!same) ask();   // it says it is there; it shows as open once it answers
 }
@@ -553,7 +597,7 @@ function answered(order, result, words) {
       order.timer = setTimeout(() => settle(order, 'unsure', 'Tool đã nhận, chưa biết kết quả'), RESULT_WITHIN);
       return settle(order, 'calm', 'Tool đã nhận, đang gửi vào game…');
     case 'nhan': return settle(order, 'good', words && !/^game/i.test(words) ? 'Game đã nhận: ' + lower : words || 'Game đã nhận');
-    case 'gui': return settle(order, 'unsure', words || 'Đã gửi');
+    case 'gui': return order.code ? settle(order, 'good', 'Đã gửi vào game') : settle(order, 'unsure', words || 'Đã gửi');
     case 'loi': return settle(order, 'bad', 'Lỗi: ' + (lower || 'tool không làm được'));
   }
 }
@@ -625,6 +669,7 @@ function draw() {
   $('units').replaceChildren(...cells);
   layRows();
 
+  drawGifts();
   $('fullMore').textContent = short(offer.duquan, 80);
   $('startMore').textContent = offer.batdau === true ? 'Từ sảnh: vào tập kết. Bấm lần nữa: đếm ngược 3, 2, 1' : 'Kiểu quà TikTok không làm được: bấm L trong game';
   count();
@@ -657,27 +702,84 @@ function count() {
 }
 
 function enable() {
-  for (const b of $('panel').querySelectorAll('.unit, #full')) b.disabled = !live;
-  $('start').disabled = !live || !offer || offer.batdau !== true;
-  for (const id of ['winRed', 'winBlue']) $(id).disabled = !live || !offer || offer.thang !== true;
-  const able = live && offer !== null && offer.hatnhan === true;   // an older tool does not know it
-  $('old').hidden = !live || !offer || able;
+  const real = offer !== null && offer.mophong === true, usual = live && !real;
+  for (const b of $('panel').querySelectorAll('.unit, #full')) b.disabled = !usual;
+  $('start').disabled = !usual || !offer || offer.batdau !== true;
+  for (const id of ['winRed', 'winBlue']) $(id).disabled = !usual || !offer || offer.thang !== true;
+  $('onlyReal').hidden = !real || page === 'thucte';
+  showPurse();
+  const able = usual && offer !== null && offer.hatnhan === true;   // an older tool does not know it
+  $('old').hidden = !live || !offer || real || able;
   $('desk').classList.toggle('dead', !able);
   for (const id of ['pickRed', 'pickBlue', 'key', 'guard']) $(id).disabled = !able;
   if (!able && stage !== FIRED) lock(LOCKED);
 }
 
+// ---------------------------------------------------------------- realistic mode: what a viewer on TikTok could do
+
+// Only a copy: the tool keeps the purses and compares the code with every message. Without the right code, or with changed numbers, nothing is bought.
+let purse = null;                    // {code, coins, tool}
+try {
+  const kept = JSON.parse(sessionStorage.getItem('goilinh.vi'));
+  if (kept && typeof kept.code === 'string' && Number.isInteger(kept.coins) && typeof kept.tool === 'string') purse = { code: kept.code, coins: kept.coins, tool: kept.tool };
+} catch (e) { }
+
+function hold(code, coins) {
+  purse = typeof code === 'string' && /^[0-9A-F]{6,24}$/.test(code) && whole(coins, 0, 9999999) && offer ? { code, coins, tool: offer.may } : null;
+  try { if (purse) sessionStorage.setItem('goilinh.vi', JSON.stringify(purse)); else sessionStorage.removeItem('goilinh.vi'); } catch (e) { }
+  showPurse();
+}
+
+const number = n => n.toLocaleString('vi-VN');
+
+function showPurse() {
+  const on = live && offer !== null && offer.mophong === true;
+  $('coins').textContent = purse ? number(purse.coins) + ' xu' : '–';
+  $('purseCode').textContent = purse ? purse.code : '–';
+  $('purseMore').textContent = !live ? 'Chưa nối được tool.' : !on ? 'Tool chưa bật chế độ này. Trong GoiLinh.exe bấm "Mô phỏng thực tế".' :
+    !purse ? 'Trang này chưa có xu. Cứ để trang mở, đợi người giữ tool bấm Reset.' : '';
+  $('purseMore').hidden = !$('purseMore').textContent;
+  $('sayIt').disabled = !on || !purse;
+  for (const b of $('gifts').querySelectorAll('.unit')) b.disabled = !on || !purse || purse.coins < b.price;
+}
+
+function drawGifts() {
+  $('gifts').hidden = offer.qua.length === 0;
+  $('gifts').replaceChildren(...['do', 'xanh'].map(side => {
+    const list = element('div', '', '');
+    list.append(element('div', 'side ' + (side === 'do' ? 'red' : 'blue'), side === 'do' ? 'PHE ĐỎ' : 'PHE XANH'));
+    for (const gift of offer.qua.filter(g => g.p === side)) {
+      const b = element('button', 'unit ' + (side === 'do' ? 'red' : 'blue'), ''), name = short(gift.t, 40), words = element('span', '', name);
+      b.type = 'button';
+      if (gift.n) words.append(element('small', '', '+' + number(gift.n) + ' đơn vị'));
+      b.append(words, element('b', '', number(gift.x) + ' xu'));
+      b.price = gift.x;
+      b.onclick = () => asViewer('Tặng ' + name + (side === 'do' ? ', phe Đỏ, ' : ', phe Xanh, ') + number(gift.x) + ' xu', { viec: 'qua', qua: gift.i });
+      list.append(b);
+    }
+    return list;
+  }));
+}
+
+function asViewer(what, command) {
+  if (!purse) return;
+  const code = purse.code, order = give(what, Object.assign(command, { trang: me, ma: code, ten: $('viewerName').value.trim() }));
+  if (order) order.code = code;
+  return order;
+}
+
 // ---------------------------------------------------------------- the launch console: key, guard, button
 
 const LOCKED = 0, KEY = 1, OPEN = 2, FIRED = 3;
-let stage = LOCKED, page = stored('goilinh.tab') === 'hatnhan' ? 'hatnhan' : 'linh';
+let stage = LOCKED, page = ['hatnhan', 'thucte'].includes(stored('goilinh.tab')) ? stored('goilinh.tab') : 'linh';
 let nukeSide = 'do', launch = null, idle = 0;
 
 function turn(to) {
   page = to;
   const nuke = to === 'hatnhan';
-  $('panel').hidden = nuke; $('console').hidden = !nuke;
-  $('tabUnits').setAttribute('aria-selected', !nuke); $('tabNuke').setAttribute('aria-selected', nuke);
+  $('panel').hidden = to !== 'linh'; $('console').hidden = !nuke; $('viewer').hidden = to !== 'thucte';
+  $('tabUnits').setAttribute('aria-selected', to === 'linh'); $('tabNuke').setAttribute('aria-selected', nuke); $('tabReal').setAttribute('aria-selected', to === 'thucte');
+  $('onlyReal').hidden = to === 'thucte' || !offer || offer.mophong !== true;
   if (!nuke && stage !== FIRED) lock(LOCKED);
   store('goilinh.tab', to);
 }
@@ -788,6 +890,14 @@ $('full').onclick = () => give('Đủ quân cho cả hai phe', { viec: 'duquan' 
 $('start').onclick = () => give('Bắt đầu trận', { viec: 'batdau' });
 $('tabUnits').onclick = () => turn('linh');
 $('tabNuke').onclick = () => turn('hatnhan');
+$('tabReal').onclick = () => turn('thucte');
+$('viewerName').value = stored('goilinh.ten').slice(0, 24);
+$('viewerName').addEventListener('input', () => store('goilinh.ten', $('viewerName').value));
+$('say').addEventListener('submit', e => {
+  e.preventDefault();
+  const words = $('words').value.trim();
+  if (words && asViewer('Bình luận: ' + words, { viec: 'binhluan', chu: words })) $('words').value = '';
+});
 $('pickRed').onclick = () => pick('do');
 $('pickBlue').onclick = () => pick('xanh');
 $('key').onclick = () => {
