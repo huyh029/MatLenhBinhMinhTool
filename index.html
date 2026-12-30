@@ -181,6 +181,17 @@ i img { display: block; width: 1.25em; height: 1.25em; object-fit: contain; }
 @keyframes up { from { transform: translateY(100%); } }
 @media (max-width: 640px) { #screen { width: 100%; } }
 
+/* the picture of the game */
+#watch { margin-top: 12px; padding: 10px; }
+#show video { display: block; width: 100%; max-height: 56vh; background: #000; border-radius: 8px; pointer-events: none; }
+#showBar { display: flex; align-items: center; gap: 8px; margin-top: 8px; } #showBar button { min-height: 36px; font-size: 14px; }
+#showNote { color: var(--dim); font-size: 14px; }
+#showRoom { position: absolute; left: 0; right: 0; top: 33.3%; transform: translateY(-50%); pointer-events: none; } #showRoom button { pointer-events: auto; background: #0007; }
+#showRoom #show { display: flex; flex-direction: column; } #showRoom video { max-height: 60vh; border-radius: 0; } #showRoom #showBar { position: absolute; left: 12px; right: 12px; top: 100%; } #showRoom #showNote { color: #ffffffb0; }
+body.casting > :not(#cast) { display: none !important; }
+#cast { display: grid; gap: 14px; max-width: 520px; margin: 0 auto; } #cast h1 { margin: 0; }
+#cast video { width: 100%; max-height: 50vh; background: #000; border-radius: 8px; } #pickScreen { min-height: 52px; background: var(--go); } #castState { font-weight: 600; }
+
 /* the launch console */
 #console { margin-top: 12px; }
 #old { padding: 12px 14px; margin-bottom: 12px; }
@@ -295,6 +306,14 @@ footer button { min-height: 40px; font-size: 14px; }
 </style>
 </head>
 <body>
+<section id="cast" hidden>
+  <h1>Chia sẻ màn hình</h1>
+  <p id="castState" role="status">Đang nối…</p>
+  <video id="castShow" muted playsinline hidden></video>
+  <button id="pickScreen" type="button">Chọn cửa sổ để chia sẻ</button>
+  <p class="calm">Nên chọn đúng cửa sổ game, đừng chọn cả màn hình. Ai có mã 6 số đều xem được hình này. Để cửa sổ này mở, thu nhỏ cũng được; đóng lại là dừng chia sẻ.</p>
+</section>
+
 <h1>Gọi lính</h1>
 
 <section id="link" class="card" aria-label="Mã của tool">
@@ -318,6 +337,13 @@ footer button { min-height: 40px; font-size: 14px; }
   <button id="tabNuke" type="button" role="tab" aria-controls="console" aria-selected="false">Hạt nhân</button>
   <button id="tabReal" type="button" role="tab" aria-controls="viewer" aria-selected="false">Mô phỏng thực tế</button>
 </div>
+
+<section id="watch" class="card" aria-label="Hình trận đấu" hidden>
+  <div id="show" hidden>
+    <video id="picture" muted playsinline hidden></video>
+    <div id="showBar"><button id="see" type="button" aria-pressed="true">Tắt hình</button><button id="listen" type="button" hidden>Bật tiếng</button><button id="big" type="button" hidden>Phóng to</button><span id="showNote" role="status"></span></div>
+  </div>
+</section>
 
 <p id="onlyReal" class="card unsure" style="margin-top: 12px; padding: 12px 14px" hidden>Tool đang ở chế độ mô phỏng thực tế: chỉ nhận những gì người xem làm được, từ tab "Mô phỏng thực tế".</p>
 
@@ -363,7 +389,7 @@ footer button { min-height: 40px; font-size: 14px; }
 </section>
 
 <section id="room" aria-label="Màn hình người xem LIVE" hidden><div id="screen">
-  <div id="sky"><p>Trận đấu xem ở máy chạy game.<br>Chạm vào màn hình để thả tim.</p></div>
+  <div id="sky"><p id="skyNote">Trận đấu xem ở máy chạy game.<br>Chạm vào màn hình để thả tim.</p></div>
   <div id="roomTop">
     <div id="host">
       <span class="face" style="background: #b0302a" aria-hidden="true">M</span>
@@ -374,6 +400,7 @@ footer button { min-height: 40px; font-size: 14px; }
     <button id="leave" type="button" aria-label="Rời phòng">×</button>
   </div>
   <p id="roomNote" role="status" hidden></p>
+  <div id="showRoom"></div>
   <div id="low">
     <div id="banners"></div>
     <ul id="chat" aria-label="Bình luận"></ul>
@@ -569,7 +596,7 @@ function connect() {
   tell('calm', 'Đang nối máy chủ', '');
   try {
     line = new Mqtt(broker, {
-      open() { line.subscribe([topic('songcon'), topic('traloi')]); },
+      open() { line.subscribe([topic('songcon'), topic('traloi'), topic('hinh')]); },
       subscribed() {
         failures = 0;
         tell('calm', 'Đang tìm tool', '');
@@ -606,7 +633,7 @@ function ask() {
   clearTimeout(askTimer);
   if (!line || !line.ready) return;
   question = random(12);
-  line.publish(topic('lenh'), JSON.stringify({ id: question, viec: 'hoi', trang: me }));
+  line.publish(topic('lenh'), JSON.stringify({ id: question, viec: 'hoi', trang: casting ? undefined : me }));
   askTimer = setTimeout(() => {
     missed++;
     if (!offer) return notThere();
@@ -620,6 +647,7 @@ function ask() {
 
 function hear(where, bytes) {
   if (where === topic('songcon')) return meet(text.decode(bytes));
+  if (where === topic('hinh')) return heardOfPicture(bytes);
   if (where !== topic('traloi')) return;
   let said;
   try { said = JSON.parse(text.decode(bytes)); } catch (e) { return; }
@@ -663,6 +691,7 @@ function meet(said) {
   if (good) o.qua = Array.isArray(o.qua) && o.qua.length <= 80 ? o.qua.filter(g => g && whole(g.i, 1, 2147483647) && whole(g.x, 1, 9999999) && whole(g.n, 0, 99999) && typeof g.t === 'string' && (g.p === 'do' || g.p === 'xanh')) : [];
   if (good && !(o.tran && typeof o.tran.onl === 'boolean' && (!o.tran.onl || ['do', 'xanh'].includes(o.tran.phe)))) o.tran = null;   // the game has not said it
   if (!good) { offer = null; there = false; return notThere(); }
+  if (typeof o.hinh !== 'string' || !/^[0-9a-f]{16}$/i.test(o.hinh)) o.hinh = '';
   const same = live && offer.may === o.may, real = offer !== null && offer.mophong === true;
   offer = o;
   if (purse && purse.tool !== o.may) hold('', -1);      // the tool was started anew: its purses are gone
@@ -673,6 +702,7 @@ function meet(said) {
     draw();
     if (live) alive();
   }
+  if (casting) return castHears();
   if (there) { there = false; return alive(); }
   if (!same) ask();   // it says it is there; it shows as open once it answers
 }
@@ -823,6 +853,7 @@ function enable() {
   for (const id of ['winRed', 'winBlue']) $(id).disabled = !usual || !offer || offer.thang !== true || playsOnline();
   $('onlyReal').hidden = !real || page === 'thucte';
   showPurse();
+  showPicture();
   const able = usual && offer !== null && offer.hatnhan === true;   // an older tool does not know it
   $('old').hidden = !live || !offer || real || able;
   $('desk').classList.toggle('dead', !able);
@@ -849,7 +880,7 @@ function hold(code, coins) {
 }
 
 const number = n => n.toLocaleString('vi-VN');
-const inRoom = () => page === 'thucte' && offer !== null && offer.mophong === true;
+const inRoom = () => !casting && page === 'thucte' && offer !== null && offer.mophong === true;
 const NEWEST = 2;                    // offer.phong: this tool knows combos, likes, what the others do, and profiles
 const mayAct = () => live && inRoom() && purse !== null && offer.phong === NEWEST;
 
@@ -1101,6 +1132,205 @@ async function shrink(file) {
   throw 0;
 }
 
+// ---------------------------------------------------------------- the picture of the game (WebRTC)
+
+// One window at the computer with the game shares what the person picks there; every page gets it from that window directly. The broker only carries the first words.
+// STUN tells both sides their address; it is free. There is no relay (TURN), so some mobile networks cannot reach the window.
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+const MOST_WATCHERS = 8, BITS = 2500000;
+const casting = (/&phat=([0-9a-f]{16})(&|$)/i.exec(location.hash) || [])[1] || '';      // this page is that window; its name
+const eye = random(12);              // the name of this page as one that watches
+
+function tellOfPicture(to, kind, sdp) {
+  if (line && line.ready) line.publish(topic('hinh'), JSON.stringify({ tu: casting || eye, toi: to, kieu: kind, sdp }));
+}
+
+function heardOfPicture(bytes) {
+  let m;
+  try { m = JSON.parse(text.decode(bytes)); } catch (e) { return; }
+  if (!m || typeof m.tu !== 'string' || !/^[0-9a-z]{12,16}$/i.test(m.tu) || m.tu === (casting || eye) || m.toi !== '*' && m.toi !== (casting || eye)) return;
+  const sdp = typeof m.sdp === 'string' && m.sdp.length < 30000 ? m.sdp : '';
+  if (casting) return castHeard(m.tu, m.kieu, sdp);
+  if (offer && offer.hinh && m.tu === offer.hinh) watchHeard(m.kieu, sdp);
+}
+
+// Everything about the ways in one message: no more than two seconds for finding them.
+const found = pc => new Promise(done => {
+  if (pc.iceGatheringState === 'complete') return done();
+  setTimeout(done, 2000);
+  pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') done(); });
+});
+
+// ---- the side that shares
+let stream = null, wanted = false, castOver = false, lonely = 0;
+const watchers = new Map();          // by name: {pc, timer}
+
+function castTell() { if (line && line.ready) line.publish(topic('lenh'), JSON.stringify({ id: random(12), viec: 'phat', trang: casting, so: castOver ? -2 : stream ? linked() : -1 })); }
+const linked = () => Array.from(watchers.values()).filter(w => w.pc.connectionState === 'connected').length;
+
+function castShow() {
+  $('castState').textContent = castOver ? 'Đã dừng chia sẻ. Đóng cửa sổ này được rồi.' : !stream ? 'Chưa chia sẻ gì.' : 'Đang chia sẻ, ' + linked() + ' trang đang xem.';
+  $('castState').className = stream ? 'good' : 'calm';
+  $('pickScreen').textContent = stream ? 'Chọn cửa sổ khác' : 'Chọn cửa sổ để chia sẻ';
+  $('pickScreen').hidden = castOver;
+  $('castShow').hidden = !stream;
+  castTell();
+}
+
+// What the tool says: once it had this window's name and has it no longer, sharing is off.
+function castHears() {
+  if (offer.hinh === casting) { if (!wanted) { wanted = true; castShow(); } } else if (wanted) castEnd();
+}
+
+function castEnd() {
+  if (castOver) return;
+  castOver = true;
+  for (const name of Array.from(watchers.keys())) { tellOfPicture(name, 'thoi'); drop(name); }
+  if (stream) for (const track of stream.getTracks()) track.stop();
+  stream = null;
+  castShow();
+  setTimeout(() => window.close(), 400);
+}
+
+function drop(name) {
+  const w = watchers.get(name);
+  if (!w) return;
+  watchers.delete(name);
+  clearTimeout(w.timer);
+  w.pc.onconnectionstatechange = null;
+  w.pc.close();
+  castShow();
+}
+
+async function castHeard(name, kind, sdp) {
+  const w = watchers.get(name);
+  if (kind === 'thoi') return drop(name);
+  if (kind === 'dap') { if (w && w.pc.signalingState === 'have-local-offer') try { await w.pc.setRemoteDescription({ type: 'answer', sdp }); } catch (e) { drop(name); } return; }
+  if (kind !== 'xin' || !stream || castOver) return;
+  if (!w && watchers.size >= MOST_WATCHERS) return tellOfPicture(name, 'day');
+  drop(name);
+  const pc = new RTCPeerConnection({ iceServers: STUN }), mine = { pc, timer: setTimeout(() => drop(name), 20000) };
+  watchers.set(name, mine);
+  pc.onconnectionstatechange = () => {
+    clearTimeout(mine.timer);
+    if (pc.connectionState === 'failed') return drop(name);
+    if (pc.connectionState === 'disconnected') mine.timer = setTimeout(() => drop(name), 10000);
+    castShow();
+  };
+  try {
+    for (const track of stream.getTracks()) {
+      const sender = pc.addTrack(track, stream);
+      if (track.kind !== 'video') continue;
+      // H.264 first: most graphics cards make it by themselves, which leaves the processor to the game.
+      const way = pc.getTransceivers().find(t => t.sender === sender), codecs = RTCRtpSender.getCapabilities('video').codecs;
+      if (way.setCodecPreferences) way.setCodecPreferences([...codecs.filter(c => /h264/i.test(c.mimeType)), ...codecs.filter(c => !/h264/i.test(c.mimeType))]);
+    }
+    await pc.setLocalDescription(await pc.createOffer());
+    for (const sender of pc.getSenders()) {
+      if (!sender.track || sender.track.kind !== 'video') continue;
+      const how = sender.getParameters();
+      for (const one of how.encodings) { one.maxBitrate = BITS; one.maxFramerate = 30; }
+      await sender.setParameters(how).catch(() => { });
+    }
+    await found(pc);
+    if (watchers.get(name) === mine) tellOfPicture(name, 'moi', pc.localDescription.sdp);
+  } catch (e) { if (watchers.get(name) === mine) drop(name); }
+}
+
+async function pickScreen() {
+  let next;
+  try { next = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 30 }, width: { max: 1280 }, height: { max: 960 } }, audio: true, systemAudio: 'include', selfBrowserSurface: 'exclude' }); }
+  catch (e) { if (!stream) $('castState').textContent = e.name === 'NotAllowedError' ? 'Chưa chọn cửa sổ nào.' : 'Trình duyệt này không chia sẻ được màn hình.'; return; }
+  if (castOver) { for (const track of next.getTracks()) track.stop(); return; }
+  for (const name of Array.from(watchers.keys())) drop(name);
+  if (stream) for (const track of stream.getTracks()) { track.onended = null; track.stop(); }
+  stream = next;
+  const picture = stream.getVideoTracks()[0];
+  picture.contentHint = 'motion';
+  picture.onended = castEnd;         // "Stop sharing" in the browser, or the game was closed
+  $('castShow').srcObject = stream;
+  $('castShow').play().catch(() => { });
+  castShow();
+  tellOfPicture('*', 'co');
+}
+
+// ---- the side that watches
+let seeing = stored('goilinh.hinh') !== 'tat', from = null, playing = false, askAt = 0, tries = 0, waits = 0, gone = 0, full = false;
+
+const wishes = () => !casting && seeing && offer !== null && offer.hinh !== '';
+
+setInterval(() => {
+  if (casting) {
+    castTell();
+    if (offer) lonely = 0; else if (wanted && ++lonely > 12) castEnd();       // a minute without the tool
+    return;
+  }
+}, 5000);
+
+setInterval(() => {
+  if (casting) return;
+  gone = offer ? 0 : gone + 1;
+  if (from && !wishes() && (offer || !seeing || gone > 60)) return unwatch(true);     // a short break of the line does not matter
+  if (!from && wishes() && Date.now() >= askAt && tries < 4) { askAt = Date.now() + 6000; tellOfPicture(offer.hinh, 'xin'); }
+}, 1000);
+
+function unwatch(say) {
+  if (!from) return;
+  if (say && offer && offer.hinh) tellOfPicture(offer.hinh, 'thoi');
+  clearTimeout(waits);
+  from.onconnectionstatechange = from.ontrack = null;
+  from.close();
+  from = null; playing = false;
+  $('picture').srcObject = null;
+  showPicture();
+}
+
+function lost() { unwatch(true); tries++; askAt = Date.now() + 3000 * tries; showPicture(); }
+
+async function watchHeard(kind, sdp) {
+  if (kind === 'co') { tries = 0; full = false; askAt = 0; return unwatch(false); }
+  if (kind === 'thoi') { askAt = Date.now() + 3000; return unwatch(false); }
+  if (kind === 'day') { full = true; askAt = Date.now() + 20000; return showPicture(); }
+  if (kind !== 'moi' || !wishes()) return;
+  unwatch(false);
+  full = false;
+  const pc = from = new RTCPeerConnection({ iceServers: STUN });
+  waits = setTimeout(lost, 15000);
+  pc.ontrack = e => { if ($('picture').srcObject !== e.streams[0]) $('picture').srcObject = e.streams[0]; play1(); showPicture(); };
+  pc.onconnectionstatechange = () => {
+    if (from !== pc) return;
+    clearTimeout(waits);
+    if (pc.connectionState === 'connected') { tries = 0; playing = true; showPicture(); }
+    else if (pc.connectionState === 'failed') lost();
+    else waits = setTimeout(lost, pc.connectionState === 'disconnected' ? 6000 : 15000);
+  };
+  try {
+    await pc.setRemoteDescription({ type: 'offer', sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await found(pc);
+    if (from === pc) tellOfPicture(offer.hinh, 'dap', pc.localDescription.sdp);
+  } catch (e) { if (from === pc) lost(); }
+}
+
+// With sound a browser may refuse until something has been pressed.
+function play1() { $('picture').play().catch(() => { $('picture').muted = true; $('picture').play().catch(() => { }); showPicture(); }); }
+
+function showPicture() {
+  const on = !casting && offer !== null && offer.hinh !== '' || from !== null, holder = $(inRoom() ? 'showRoom' : 'watch');
+  if ($('show').parentNode !== holder) { holder.append($('show')); if (from) play1(); }      // a picture that is moved stops
+  $('show').hidden = !on;
+  $('watch').hidden = !on || holder !== $('watch');
+  $('picture').hidden = !playing;
+  $('skyNote').hidden = on && seeing;
+  $('see').textContent = seeing ? 'Tắt hình' : 'Xem hình trận đấu';
+  $('see').setAttribute('aria-pressed', seeing);
+  const media = $('picture').srcObject;
+  $('listen').hidden = !playing || !media || !media.getAudioTracks().length;
+  $('big').hidden = !playing;
+  $('listen').textContent = $('picture').muted ? 'Bật tiếng' : 'Tắt tiếng';
+  $('showNote').textContent = !seeing || playing ? '' : full ? 'Đã đủ ' + MOST_WATCHERS + ' người xem hình, đang đợi chỗ.' : tries >= 4 ? 'Mạng này không nối được hình. Thử dùng Wi-Fi rồi tải lại trang.' : 'Đang nối hình trận đấu…';
+}
+
 // ---------------------------------------------------------------- the launch console: key, guard, button
 
 const LOCKED = 0, KEY = 1, OPEN = 2, FIRED = 3;
@@ -1193,7 +1423,7 @@ function remember() {
 
 function begin() {
   seen = false; failures = 0;
-  if (code) { $('code').value = code; remember(); }
+  if (code) { $('code').value = code; if (!casting) remember(); }
   connect();
 }
 
@@ -1285,6 +1515,16 @@ $('combo').addEventListener('contextmenu', e => e.preventDefault());
 $('combo').onclick = e => { if (e.detail === 0 && combo) toss(combo.gift); };
 addEventListener('blur', letGo);
 addEventListener('keydown', e => { if (e.key === 'Escape' && known) closeAll(); });
+$('see').onclick = () => { seeing = !seeing; store('goilinh.hinh', seeing ? 'bat' : 'tat'); tries = 0; askAt = 0; if (!seeing) unwatch(true); showPicture(); };
+$('listen').onclick = () => { $('picture').muted = !$('picture').muted; play1(); showPicture(); };
+// An iPhone only lets the video itself fill the screen.
+$('big').onclick = () => {
+  const p = $('picture');
+  if (!p.requestFullscreen) { if (p.webkitEnterFullscreen) p.webkitEnterFullscreen(); return; }
+  p.requestFullscreen().then(() => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); }).catch(() => { });
+};
+$('pickScreen').onclick = pickScreen;
+if (casting) { document.body.classList.add('casting'); $('cast').hidden = false; document.title = 'Chia sẻ màn hình'; $('castState').textContent = 'Chưa chia sẻ gì.'; }
 $('pickRed').onclick = () => pick('do');
 $('pickBlue').onclick = () => pick('xanh');
 $('key').onclick = () => {
@@ -1329,7 +1569,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden || !code) return;
   if (!line) connect(); else line.ping();   // a phone that slept may have lost the line without knowing
 });
-addEventListener('pagehide', () => { endCombo(); sendHearts(); clearTimeout(retry); if (line) line.end(); line = null; });
+addEventListener('pagehide', () => { if (casting) { castOver = true; castTell(); for (const name of watchers.keys()) tellOfPicture(name, 'thoi'); } else unwatch(true);
+  endCombo(); sendHearts(); clearTimeout(retry); if (line) line.end(); line = null; });
 addEventListener('pageshow', e => { if (e.persisted && code) connect(); });
 
 const before = parseInt(stored('goilinh.so'), 10);
